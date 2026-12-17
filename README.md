@@ -2,40 +2,70 @@
 
 ## Project Overview
 
-This project demonstrates how to deploy and manage a containerized Nginx application on Kubernetes using Helm.
+This project demonstrates how to deploy and manage a containerized Nginx application on Kubernetes using Helm and Horizontal Pod Autoscaler (HPA).
 
-The application is deployed on a local Kubernetes cluster created with KIND (Kubernetes in Docker). Helm is used to manage Kubernetes resources, and Horizontal Pod Autoscaler (HPA) automatically adjusts the number of application pods based on CPU utilization.
+The project includes two practical implementations:
 
-The main objective is to understand Kubernetes deployments, Helm charts, resource management, and automatic scaling.
+- **Local Kubernetes:** KIND cluster with Helm-based deployment and autoscaling.
+- **Cloud Kubernetes:** Amazon EKS deployment with CPU-based autoscaling.
+
+The main objective is to understand Kubernetes deployments, Helm charts, resource management, cloud-based Kubernetes, and automatic scaling.
 
 ## Architecture
 
-```text
-              Developer
-                  |
-                  |
-             Helm Chart
-                  |
-                  v
-          KIND Kubernetes Cluster
-                  |
-             Deployment
-                  |
-           Nginx Application
-                  |
-             Kubernetes
-               Service
-                  |
-             NodePort 30081
-                  |
-              Application
+### Part 1: KIND + Helm Architecture
 
-          Horizontal Pod Autoscaler
-                  |
-             CPU Monitoring
-                  |
-          Automatic Pod Scaling
-             (2 to 5 replicas)
+```text
+Developer
+    |
+ Helm Chart
+    |
+    v
+KIND Kubernetes Cluster
+    |
+ Deployment
+    |
+ Nginx Application
+    |
+ Kubernetes Service
+    |
+ NodePort 30081
+    |
+ Application Access
+
+HPA --> CPU Monitoring --> Automatic Pod Scaling
+                              (2 to 5 replicas)
+```
+
+### Part 2: AWS EKS Architecture
+
+```text
+Developer
+    |
+  eksctl
+    |
+    v
+Amazon EKS Cluster
+    |
+Managed Node Group
+    |
+EC2 Worker Node
+    |
+Nginx Deployment
+    |
+Nginx Pods
+    |
+NodePort Service
+    |
+Application Access
+
+Metrics Server
+    |
+    v
+HPA --> CPU Monitoring
+          |
+    Automatic Pod Scaling
+       (1 to 3 replicas)
 ```
 
 ## Technologies Used
@@ -44,12 +74,15 @@ The main objective is to understand Kubernetes deployments, Helm charts, resourc
 |---|---|
 | Kubernetes | Container orchestration |
 | KIND | Local Kubernetes cluster |
+| Amazon EKS | Managed Kubernetes service |
 | Helm | Kubernetes package management |
 | Docker | Container runtime |
 | Nginx | Web application |
 | Metrics Server | Collects resource metrics |
 | HPA | Automatic pod scaling |
 | kubectl | Kubernetes management CLI |
+| eksctl | EKS cluster management |
+| AWS EC2 | Kubernetes worker node |
 | YAML | Configuration files |
 
 ## Project Structure
@@ -72,7 +105,7 @@ kubernetes-helm-autoscaling/
 └── README.md
 ```
 
-## Implementation Steps
+## Part 1: Local Kubernetes Deployment Using KIND and Helm
 
 ### 1. Create KIND Cluster
 
@@ -152,35 +185,15 @@ kubectl top pods
 
 ### 6. Configure Horizontal Pod Autoscaler
 
-Configured HPA with the following settings:
-
 | Configuration | Value |
 |---|---|
 | Minimum replicas | 2 |
 | Maximum replicas | 5 |
 | Target CPU utilization | 50% |
 
-Check HPA:
-
-```bash
-kubectl get hpa
-```
-
 ### 7. Test Automatic Scaling
 
-Generated CPU load to test the autoscaling functionality.
-
-Monitored HPA:
-
-```bash
-kubectl get hpa
-```
-
-Monitored pods:
-
-```bash
-kubectl get pods -w
-```
+Generated CPU load to test autoscaling.
 
 **Scaling results:**
 
@@ -193,18 +206,134 @@ kubectl get pods -w
 
 Successfully tested scale-up and scale-down behavior.
 
+## Part 2: AWS EKS Deployment and Autoscaling
+
+### 1. Create Amazon EKS Cluster
+
+Created an AWS EKS cluster using eksctl.
+
+Configuration:
+- Cluster name: neha-eks-cluster
+- AWS Region: us-east-1
+- Kubernetes version: 1.37
+- Managed node group: neha-worker-group
+- EC2 instance type: t3.small
+- Worker nodes: 1
+
+### 2. Verify Worker Node
+
+Verified the worker node status using:
+
+```bash
+kubectl get nodes -o wide
+```
+
+Successfully connected to the EKS cluster and verified that the worker node was Ready.
+
+### 3. Deploy Nginx Application
+
+Created an Nginx Deployment:
+
+```bash
+kubectl create deployment nginx --image=nginx:1.27
+```
+
+Verified the pods:
+
+```bash
+kubectl get pods
+```
+
+### 4. Expose Application
+
+Created a NodePort Service:
+
+```bash
+kubectl expose deployment nginx --type=NodePort --port=80
+```
+
+Accessed the application using Kubernetes port forwarding:
+
+```bash
+kubectl port-forward service/nginx 8081:80
+```
+
+Opened the application at:
+
+```text
+http://localhost:8081
+```
+
+Successfully accessed the Nginx welcome page.
+
+### 5. Configure Resource Requests and Limits
+
+Configured CPU and memory requests and limits:
+
+```bash
+kubectl set resources deployment nginx --requests=cpu=100m,memory=128Mi --limits=cpu=500m,memory=256Mi
+```
+
+### 6. Configure HPA
+
+Created a Horizontal Pod Autoscaler:
+
+```bash
+kubectl autoscale deployment nginx --cpu-percent=50 --min=1 --max=3
+```
+
+HPA configuration:
+
+| Configuration | Value |
+|---|---|
+| Minimum replicas | 1 |
+| Maximum replicas | 3 |
+| Target CPU utilization | 50% |
+
+### 7. Test EKS Autoscaling
+
+Generated application traffic using a BusyBox load generator.
+
+Monitored autoscaling:
+
+```bash
+kubectl get hpa -w
+```
+
+**Observed results:**
+
+| Test | Replicas |
+|---|---:|
+| Initial deployment | 1 |
+| During CPU load | 2 |
+| Maximum configured replicas | 3 |
+| After stopping load | 1 |
+
+Successfully verified automatic scale-up and scale-down on Amazon EKS.
+
+### 8. AWS Resource Cleanup
+
+After completing the practical, deleted the EKS cluster and managed node group to avoid unnecessary AWS charges.
+
+```bash
+eksctl delete cluster --region us-east-1 --name neha-eks-cluster
+```
+
+Verified cluster deletion and checked for remaining EC2 instances.
+
 ## Challenges Faced
 
-1. **KIND Cluster Setup:** Configured a local Kubernetes environment using Docker.
-2. **Metrics Server:** Faced kubelet TLS verification issues and configured the local lab workaround.
-3. **HPA Metrics:** Learned that HPA requires resource metrics to calculate CPU utilization.
-4. **Helm Templates:** Understood how values.yaml provides configurable values to Kubernetes templates.
-5. **Autoscaling:** Tested CPU-based scaling and observed pods increasing and decreasing automatically.
-6. **AWS EKS Experiment:** Attempted to create an AWS EKS cluster, but managed nodegroup creation timed out. The incomplete EKS resources were subsequently cleaned up.
+1. KIND cluster setup and configuration.
+2. Metrics Server kubelet TLS verification in the local environment.
+3. Understanding CPU requests and limits for HPA.
+4. Helm templates and configurable values.
+5. EKS cluster and managed node group configuration.
+6. Monitoring CPU utilization and observing automatic pod scaling.
+7. AWS resource cleanup and cost management.
 
 ## Key Learnings
 
-- Kubernetes cluster management using KIND.
+- Kubernetes cluster management using KIND and Amazon EKS.
 - Creating and managing Deployments and Services.
 - Helm chart structure and template management.
 - Kubernetes resource requests and limits.
@@ -212,10 +341,10 @@ Successfully tested scale-up and scale-down behavior.
 - Monitoring CPU utilization using Metrics Server.
 - Testing automatic scaling under CPU load.
 - Understanding the difference between local Kubernetes and managed Kubernetes services.
+- AWS EKS cluster creation and cleanup.
 
 ## Future Improvements
 
-- Deploy the application on AWS EKS.
 - Configure an Ingress Controller.
 - Integrate Prometheus and Grafana.
 - Implement CI/CD using GitHub Actions.
@@ -223,12 +352,14 @@ Successfully tested scale-up and scale-down behavior.
 
 ## Conclusion
 
-Successfully built and tested a Kubernetes application deployment using Helm and Horizontal Pod Autoscaler.
+Successfully implemented and tested Kubernetes application deployment and CPU-based autoscaling using Helm, KIND, and Amazon EKS.
 
-This project provided practical experience with Kubernetes orchestration, Helm-based deployments, resource monitoring, and automatic scaling.
+This project provided practical experience with local and cloud-based Kubernetes environments, container orchestration, resource monitoring, and automatic pod scaling.
 
-**Project Type:** DevOps / Kubernetes / Container Orchestration
+**Project Type:** DevOps / Kubernetes / Cloud Infrastructure
 
-**Environment:** Local Kubernetes using KIND
+**Environment:** KIND and Amazon EKS
 
-**Cloud Deployment:** AWS EKS attempted; not completed.
+**Cloud Provider:** AWS
+
+**Application:** Nginx
