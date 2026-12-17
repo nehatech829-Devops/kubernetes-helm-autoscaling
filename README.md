@@ -363,3 +363,14 @@ This project provided practical experience with local and cloud-based Kubernetes
 **Cloud Provider:** AWS
 
 **Application:** Nginx
+
+## Project Screenshots
+
+### EKS Worker Nodes
+![EKS Nodes](screenshots/eks-nodes.png)
+
+### HPA Scale Up
+![HPA Scale Up](screenshots/scale-up.png)
+
+### HPA Scale Down
+![HPA Scale Down](screenshots/scale-down.png)
